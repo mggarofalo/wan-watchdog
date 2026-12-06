@@ -1,0 +1,111 @@
+## Purpose
+
+Defines when the local watchdog asks the BGW320 gateway to restart and what it records: the per-verdict failure streak, the reboot threshold, the cooldown between reboots, dry run, the post-reboot grace and optional scheduled reboots. How verdicts are reached is in `fault-diagnosis`; how the restart is sent is in `gateway-client`.
+
+## ADDED Requirements
+
+### Requirement: Failure streak counts one verdict at a time
+A `healthy` verdict SHALL reset the failure count to 0. A failing verdict that differs from the previous cycle's verdict SHALL set the count to 1; the same failing verdict again SHALL add 1. The verdict, the count and the check time SHALL be saved to the state file every cycle.
+
+#### Scenario: Proxy restart followed by a gateway fault
+- **WHEN** 4 cycles end in `proxy_down` and the next cycle ends in `inbound_broken`
+- **THEN** the failure count is 1, not 5
+
+#### Scenario: Recovery resets the count
+- **WHEN** 3 cycles end in `inbound_broken` and the next ends in `healthy`
+- **THEN** the failure count is 0 and the log says `recovered after 3 consecutive failures`
+
+#### Scenario: Progress log
+- **WHEN** a cycle ends in `wan_down` with count 2 and `WATCHDOG_FAILURES_BEFORE_REBOOT` 5
+- **THEN** the log contains `wan_down (2/5): <reason>`
+
+### Requirement: Non-gateway faults are reported, not rebooted
+When a failing verdict is not reboot-worthy and its count reaches `WATCHDOG_FAILURES_BEFORE_REBOOT`, the watchdog SHALL queue the local event `diagnosis:<verdict>` with the message `<verdict>; gateway reboot will not help: <reason>` and SHALL NOT request a reboot.
+
+#### Scenario: Proxy down for five cycles
+- **WHEN** the verdict is `proxy_down` for 5 consecutive cycles with the default threshold
+- **THEN** one `diagnosis:proxy_down` notification is queued and no reboot is requested
+
+#### Scenario: Below the threshold
+- **WHEN** the verdict is `app_down` for 4 consecutive cycles
+- **THEN** no notification is queued
+
+### Requirement: Reboot threshold
+When a reboot-worthy verdict's count reaches `WATCHDOG_FAILURES_BEFORE_REBOOT` (default 5), the watchdog SHALL attempt a reboot with the verdict's reason. It SHALL attempt again on every later cycle with that verdict until a request is recorded.
+
+#### Scenario: Fifth inbound failure
+- **WHEN** the fifth consecutive cycle ends in `inbound_broken`
+- **THEN** the watchdog attempts a gateway reboot
+
+#### Scenario: Failed request is retried next cycle
+- **WHEN** a reboot request fails and the next cycle is still `inbound_broken`
+- **THEN** the watchdog attempts the reboot again
+
+### Requirement: Reboot cooldown
+When a reboot has been recorded and fewer than `WATCHDOG_MIN_SECONDS_BETWEEN_REBOOTS` (default 21600) seconds have passed since it, an attempt SHALL NOT send a request. It SHALL log `FAULT PERSISTS (<reason>) ...` saying this needs a human, and queue the local event `cooldown`. The cooldown SHALL be checked before dry run and the access code.
+
+#### Scenario: Fault returns an hour after a reboot
+- **WHEN** a reboot was recorded 60 minutes ago and the verdict reaches the threshold again
+- **THEN** no request is sent and one `cooldown` notification is queued for the incident
+
+#### Scenario: Cooldown over
+- **WHEN** the last recorded reboot was 7 hours ago
+- **THEN** the attempt proceeds
+
+### Requirement: Dry run never sends a restart
+When `WATCHDOG_DRY_RUN` is true, an attempt that passes the cooldown SHALL log `REBOOTING GATEWAY: <reason>` and `WATCHDOG_DRY_RUN is set — not actually sending the restart`, and SHALL NOT contact the gateway, queue a reboot notice or record a reboot.
+
+#### Scenario: Dry-run fault
+- **WHEN** dry run is on and `inbound_broken` reaches the threshold
+- **THEN** the log shows the reboot decision, no request reaches the gateway and `reboot_count` is unchanged
+
+### Requirement: Missing access code blocks the request
+When `BGW_ACCESS_CODE` is empty and dry run is off, an attempt SHALL log `no BGW_ACCESS_CODE configured — cannot reboot` and queue the local event `missing_code`.
+
+#### Scenario: Code removed after start-up checks
+- **WHEN** a reboot attempt runs with an empty access code
+- **THEN** no request is sent and a `missing_code` notification is queued
+
+### Requirement: Notice before the restart request
+Before sending a restart, the watchdog SHALL queue the local event `reboot_requested:<n>`, where `<n>` is the recorded reboot count plus 1, with the message `Requesting a gateway reboot: <reason>. Recovery is not yet verified.`, and SHALL try to deliver it first.
+
+#### Scenario: Notice goes out first
+- **WHEN** a reboot is requested with notifications enabled
+- **THEN** the ntfy request for `reboot_requested:1` is made before the gateway restart request
+
+#### Scenario: Second reboot in one incident
+- **WHEN** a reboot was recorded earlier in the same notification incident and a new request is made
+- **THEN** a new `reboot_requested:2` notice is queued
+
+### Requirement: Failed restart request
+When the gateway client reports an error, the watchdog SHALL log `gateway restart FAILED: <error>`, queue the local event `reboot_failed` with `Gateway restart request failed. Inspect local logs for the gateway error.`, and record nothing.
+
+#### Scenario: Three failed requests
+- **WHEN** three consecutive restart requests fail within one incident
+- **THEN** one `reboot_requested:<n>` notice and one `reboot_failed` notice are sent in total
+
+### Requirement: Recording a sent restart
+After a restart request is accepted, the watchdog SHALL set the last reboot time to now, add 1 to the reboot count, store the reason, reset the failure count to 0, append `{ts, reason}` to the history keeping the last 20 entries, save the state file, and then wait `WATCHDOG_POST_REBOOT_GRACE` (default 420) seconds before anything else runs.
+
+#### Scenario: History limit
+- **WHEN** a 21st reboot is recorded
+- **THEN** the history holds the 20 most recent entries
+
+#### Scenario: Grace period
+- **WHEN** a restart request is accepted
+- **THEN** no probe or mesh check runs for the next 420 seconds unless the process is stopped
+
+### Requirement: Scheduled reboots
+When `WATCHDOG_SCHEDULED_REBOOT_DAYS` is greater than 0, after each loop cycle the watchdog SHALL attempt a reboot with the reason `scheduled reboot every <N>d` once `N` days have passed since the last recorded reboot. If no reboot was ever recorded, it SHALL instead record the current time as the last reboot time and not reboot. Scheduled attempts SHALL follow the same cooldown, dry-run and notice rules.
+
+#### Scenario: First start with a schedule
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3 and the state has no last reboot time
+- **THEN** the last reboot time is set to now and no reboot is requested
+
+#### Scenario: Schedule due
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3 and the last recorded reboot was 3 days and 1 minute ago
+- **THEN** the watchdog attempts a reboot with reason `scheduled reboot every 3d`, even if the network is healthy
+
+#### Scenario: Schedule off
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 0
+- **THEN** no scheduled reboot is ever attempted
