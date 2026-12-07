@@ -62,7 +62,7 @@ A probe that gets no HTTP response SHALL fail with a kind that names the cause: 
 - **THEN** the probe fails with kind `transport`
 
 ### Requirement: External reply must come from this process
-When `WATCHDOG_VERIFY_INSTANCE` is true, an external reply that would otherwise be OK SHALL pass only when its body is a JSON object whose `instance` equals this process's instance ID. A non-JSON body or a different or missing `instance` SHALL fail with kind `instance_mismatch`. When it is false, the body SHALL NOT be checked.
+When `WATCHDOG_VERIFY_INSTANCE` is true, an external reply that would otherwise be OK SHALL pass only when its body is a JSON object whose `instance` equals this process's instance ID. A non-JSON body, JSON that is not an object, or a different or missing `instance` SHALL fail with kind `instance_mismatch`. When it is false, the body SHALL NOT be checked.
 
 #### Scenario: Matching instance
 - **WHEN** the external probe gets HTTP 200 with `{"instance": "<this process's ID>"}`
@@ -75,6 +75,10 @@ When `WATCHDOG_VERIFY_INSTANCE` is true, an external reply that would otherwise 
 #### Scenario: HTML page answered
 - **WHEN** the external probe gets HTTP 200 with an HTML body
 - **THEN** it fails with kind `instance_mismatch` and a detail saying the body was not JSON
+
+#### Scenario: JSON that is not an object
+- **WHEN** the external probe gets HTTP 200 with the body `[]`, `"ok"`, `42` or `null`
+- **THEN** it fails with kind `instance_mismatch` and a detail saying the body was JSON but not an object, and the check cycle completes with verdict `local_fault`
 
 ### Requirement: Outbound probe falls back to raw TCP
 The outbound probe SHALL fetch `WATCHDOG_OUTBOUND_URL`. When that fails for any reason, it SHALL try TCP connections to `1.1.1.1:443` and then `8.8.8.8:53`, each with a timeout of the smaller of `WATCHDOG_PROBE_TIMEOUT` and 10 seconds. The first connection that succeeds SHALL make the probe OK; when all fail, the probe SHALL fail with kind `transport`.
