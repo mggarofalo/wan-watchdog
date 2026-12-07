@@ -408,7 +408,8 @@ class MeshMonitor:
 
         previous_uptime = state.mesh_router_uptime
         state.mesh_router_uptime = uptime or 0
-        if uptime is not None and previous_uptime and uptime + 60 < previous_uptime:
+        restarted = uptime is not None and previous_uptime and uptime + 60 < previous_uptime
+        if restarted:
             booted = datetime.fromtimestamp(now - uptime).astimezone()
             message = f"Router restarted at {booted:%Y-%m-%d %H:%M} (up {uptime // 60} min)."
             LOG.info("mesh: %s", message)
@@ -417,8 +418,12 @@ class MeshMonitor:
 
         # Satellites take a few minutes to rejoin after the router boots. Do not
         # count that as a fault, or every manual reboot would page.
+        # Counts from before the boot are reset too, so a satellite still
+        # rejoining when the grace ends gets the full MESH_OFFLINE_CHECKS.
         in_boot_grace = uptime is not None and uptime < cfg.mesh_boot_grace
         counts = state.mesh_offline_counts
+        if in_boot_grace or restarted:
+            counts.clear()
         problems = []
         for node in nodes:
             if node.primary or node.online:
