@@ -33,6 +33,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import signal
 import socket
 import ssl
@@ -214,6 +215,12 @@ def load_config(require_code: bool = True) -> Config:
     )
     if cfg.mesh_router_url and not cfg.mesh_router_password:
         raise SystemExit("MESH_ROUTER_URL is set but MESH_ROUTER_PASSWORD is empty")
+    if cfg.mesh_syslog_port and cfg.mesh_syslog_pattern:
+        try:
+            re.compile(cfg.mesh_syslog_pattern)
+        except (re.error, OverflowError) as exc:  # huge repeat counts overflow
+            raise SystemExit(
+                f"MESH_SYSLOG_PATTERN is not a valid regular expression: {exc}") from None
     if not cfg.external_url:
         raise SystemExit("WATCHDOG_EXTERNAL_URL is required "
                          "(e.g. https://health.example.com/healthz)")
@@ -519,6 +526,7 @@ def reboot_gateway(cfg: Config, state: State, reason: str, state_path: Path) -> 
     LOG.warning("REBOOTING GATEWAY: %s", reason)
     if cfg.dry_run:
         LOG.warning("WATCHDOG_DRY_RUN is set — not actually sending the restart")
+        notifier.flush(cfg, state, state_path)  # deliver anything queued earlier
         return False
     if not cfg.access_code:
         LOG.error("no BGW_ACCESS_CODE configured — cannot reboot")

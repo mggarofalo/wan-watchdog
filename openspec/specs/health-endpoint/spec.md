@@ -42,7 +42,7 @@ When `WATCHDOG_STATUS_TOKEN` is empty, `GET /status` SHALL return HTTP 404 with 
 - **THEN** the reply is HTTP 404 `{"error": "not found"}`
 
 ### Requirement: Status endpoint authentication
-When a token is configured, `/status` SHALL accept it from the `token` query parameter or the `X-Status-Token` header. A request with neither matching SHALL get HTTP 403 with `{"error": "forbidden"}`.
+When a token is configured, `/status` SHALL accept it from the `token` query parameter or the `X-Status-Token` header, comparing each in constant time. A request with neither matching SHALL get HTTP 403 with `{"error": "forbidden"}`.
 
 #### Scenario: Wrong token
 - **WHEN** a client requests `/status?token=wrong`
@@ -52,6 +52,10 @@ When a token is configured, `/status` SHALL accept it from the `token` query par
 - **WHEN** a client sends `X-Status-Token` equal to `WATCHDOG_STATUS_TOKEN`
 - **THEN** the reply is HTTP 200 with the status document
 
+#### Scenario: Non-ASCII token
+- **WHEN** a client requests `/status?token=%C3%A9` and the configured token is ASCII
+- **THEN** the reply is HTTP 403 `{"error": "forbidden"}`, not a server error
+
 ### Requirement: Status document contents
 An authorised `/status` reply SHALL be HTTP 200 with `status` `ok`, `instance`, `last_verdict`, `last_check_ts`, `consecutive_failures`, `reboot_count`, `last_reboot_ts`, `last_reboot_reason`, `history`, `dry_run`, `notification_incident` (the local incident ID or null), `pending_notifications` (the outbox length), `mesh` (the last mesh summary) and `mesh_incident` (the mesh incident ID or null). It SHALL NOT include the gateway access code or any token.
 
@@ -60,7 +64,7 @@ An authorised `/status` reply SHALL be HTTP 200 with `status` `ok`, `instance`, 
 - **THEN** `notification_incident` and `mesh_incident` are null
 
 ### Requirement: Unknown paths and methods
-Any other `GET` path SHALL return HTTP 404 with `{"error": "not found"}`. `HEAD` SHALL be handled exactly like `GET`, including the body.
+Any other `GET` path SHALL return HTTP 404 with `{"error": "not found"}`. `HEAD` SHALL return the same status code and headers as `GET` for the same path, with no body.
 
 #### Scenario: Unknown path
 - **WHEN** a client requests `/metrics`
@@ -68,4 +72,4 @@ Any other `GET` path SHALL return HTTP 404 with `{"error": "not found"}`. `HEAD`
 
 #### Scenario: HEAD request
 - **WHEN** a client sends `HEAD /healthz`
-- **THEN** the status code and headers match a `GET /healthz`
+- **THEN** the status code and headers, including `Content-Length`, match a `GET /healthz`, and no body bytes are sent

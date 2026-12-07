@@ -15,6 +15,7 @@ from __future__ import annotations
 import http.server
 import json
 import pathlib
+import socket
 import sys
 import tempfile
 import threading
@@ -180,6 +181,35 @@ def test_health_server() -> None:
         check("/status rejects a wrong token", exc.code, 403)
     body = json.loads(urllib.request.urlopen(f"{base}/status?token=s3cret", timeout=5).read())
     check("/status opens with the right token", body.get("secret"), "detail")
+    req = urllib.request.Request(f"{base}/status", headers={"X-Status-Token": "s3cret"})
+    body = json.loads(urllib.request.urlopen(req, timeout=5).read())
+    check("/status opens with the header token", body.get("secret"), "detail")
+    try:
+        urllib.request.urlopen(f"{base}/status?token=%C3%A9", timeout=5)
+        check("/status rejects a non-ASCII token", "opened", "403")
+    except urllib.error.HTTPError as exc:
+        check("/status rejects a non-ASCII token", exc.code, 403)
+
+    # HEAD must carry GET's headers but no body. Read the raw reply to the end.
+    def raw(method: str) -> tuple[bytes, bytes]:
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+            sock.sendall(f"{method} /healthz HTTP/1.0\r\n\r\n".encode())
+            data = b""
+            while chunk := sock.recv(4096):
+                data += chunk
+        head, _, rest = data.partition(b"\r\n\r\n")
+        return head, rest
+
+    def length(head: bytes) -> bytes:
+        return next(line for line in head.split(b"\r\n")
+                    if line.lower().startswith(b"content-length:"))
+
+    get_head, get_body = raw("GET")
+    head_head, head_body = raw("HEAD")
+    check("HEAD status matches GET", head_head.split(b"\r\n")[0], get_head.split(b"\r\n")[0])
+    check("HEAD Content-Length matches GET", length(head_head), length(get_head))
+    check("GET has a body", len(get_body) > 0, True)
+    check("HEAD has no body", head_body, b"")
     server.shutdown()
 
 

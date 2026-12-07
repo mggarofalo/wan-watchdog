@@ -19,6 +19,7 @@ Richer detail lives on `/status`, which stays off unless a token is configured.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import threading
@@ -34,6 +35,11 @@ VERSION = "1.2.1"
 
 def new_instance_id() -> str:
     return uuid.uuid4().hex[:16]
+
+
+def _token_matches(supplied: str, expected: str) -> bool:
+    """Constant-time comparison; bytes, because compare_digest rejects non-ASCII str."""
+    return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -55,7 +61,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":  # HEAD carries GET's headers but no body
+            self.wfile.write(body)
 
     def do_GET(self) -> None:  # noqa: N802  (http.server's required spelling)
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
@@ -81,7 +88,8 @@ class _Handler(BaseHTTPRequestHandler):
                 from urllib.parse import parse_qs
                 supplied = parse_qs(self.path.split("?", 1)[1]).get("token", [""])[0]
             header_token = self.headers.get("X-Status-Token", "")
-            if supplied != self.status_token and header_token != self.status_token:
+            if not (_token_matches(supplied, self.status_token)
+                    or _token_matches(header_token, self.status_token)):
                 self._send(403, {"error": "forbidden"})
                 return
             self._send(200, self.status_provider())
