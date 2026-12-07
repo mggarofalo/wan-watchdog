@@ -342,11 +342,16 @@ def http_probe(
 
 def _verify_instance(name: str, status: int, body: bytes, expected: str) -> Probe:
     try:
-        got = json.loads(body.decode("utf-8", errors="replace")).get("instance", "")
+        data = json.loads(body.decode("utf-8", errors="replace"))
     except ValueError:
         return Probe(name, False, f"HTTP {status} but body was not JSON — "
                      "something other than the watchdog answered",
                      status, KIND_MISMATCH)
+    if not isinstance(data, dict):
+        return Probe(name, False, f"HTTP {status} but body was JSON, not an object — "
+                     "something other than the watchdog answered",
+                     status, KIND_MISMATCH)
+    got = data.get("instance", "")
     if got != expected:
         return Probe(name, False,
                      f"HTTP {status} from instance {got or '(none)'}, expected "

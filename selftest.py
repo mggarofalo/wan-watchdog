@@ -12,10 +12,12 @@ gateway's HTML pages.
 
 from __future__ import annotations
 
+import http.server
 import json
 import pathlib
 import sys
 import tempfile
+import threading
 import urllib.request
 import unittest
 
@@ -103,6 +105,34 @@ def test_instance_verification() -> None:
     probe = _verify_instance("e", 200, b"<html>hello</html>", "abc123")
     check("non-JSON body fails", probe.ok, False)
     check("  classified as mismatch", probe.kind, KIND_MISMATCH)
+
+    for body in (b"[]", b'"ok"', b"42", b"null"):
+        probe = _verify_instance("e", 200, body, "abc123")
+        check(f"non-object JSON {body.decode()} fails", probe.ok, False)
+        check("  classified as mismatch", probe.kind, KIND_MISMATCH)
+        check("  detail says not an object", "not an object" in probe.detail, True)
+        check("  verdict is local_fault", evaluate(probe, UP, UP, UP)[0], LOCAL_FAULT)
+
+    # End to end through http_probe: the reply used to raise AttributeError
+    # out of the probe and lose the whole check cycle.
+    class ListBody(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"[]")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), ListBody)
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    probe = http_probe("e", f"http://127.0.0.1:{server.server_address[1]}/healthz", 4,
+                       expect_instance="abc123")
+    thread.join(5)
+    server.server_close()
+    check("http_probe on a [] reply returns a mismatch", probe.kind, KIND_MISMATCH)
 
 
 def test_health_server() -> None:
