@@ -15,4 +15,4 @@
 
 ## 4. Owner check
 
-- [ ] 4.1 Manual check by the owner (not run by agents): after the next real fault-driven or `bgw320.py reboot --yes` restart, confirm the log shows either `restart sent; waiting` or the dropped-connection warning, and that no second restart follows within the cooldown
+- [ ] 4.1 Manual check by the owner (not run by agents): after the next real fault-driven or `bgw320.py reboot --yes` restart, confirm the log shows either `restart sent; waiting` or the dropped-connection warning, and that no second restart follows within the cooldown. Also note the HTTP status the gateway returns to the restart post (a 3xx redirect would mean urllib follows it, and a failed follow-up would count the restart as failed)
