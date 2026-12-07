@@ -11,7 +11,7 @@ With `WATCHDOG_SCHEDULED_REBOOT_DAYS` greater than 0 and no recorded reboot, `ma
 
 Out of scope: whether a *real* scheduled reboot should share the fault-recovery cooldown (it still does), the scheduled-reboot interval, and `/status` fields.
 
-Can this make the watchdog request a gateway reboot where it does not today? Yes, deliberately and narrowly: a fault-driven reboot that reaches `WATCHDOG_FAILURE_THRESHOLD` within `WATCHDOG_MIN_SECONDS_BETWEEN_REBOOTS` of the schedule being first enabled is now sent instead of blocked. The verdicts and threshold that lead to it are unchanged; it was blocked only by a reboot that never happened.
+Can this make the watchdog request a gateway reboot where it does not today? Yes, deliberately and narrowly: a fault-driven reboot that reaches `WATCHDOG_FAILURES_BEFORE_REBOOT` within `WATCHDOG_MIN_SECONDS_BETWEEN_REBOOTS` of the schedule being first enabled is now sent instead of blocked. The verdicts and threshold that lead to it are unchanged; it was blocked only by a reboot that never happened.
 
 State file: adds `schedule_anchor_ts` (float, default 0). State written by the previous release loads with it at 0 (tolerant loading). If that state already holds an anchor in `last_reboot_ts`, it cannot be told apart from a real reboot, so it keeps acting as one: it continues to time the schedule and blocks fault-driven reboots until its cooldown runs out, at most `WATCHDOG_MIN_SECONDS_BETWEEN_REBOOTS` after the upgrade's anchor time. Rolling back to the previous release ignores the new key.
 

@@ -8,7 +8,7 @@ When `WATCHDOG_SCHEDULED_REBOOT_DAYS` is greater than 0, after each loop cycle t
 - **THEN** the schedule anchor is set to now, the last reboot time stays 0, and no reboot is requested
 
 #### Scenario: Fault right after the schedule is enabled
-- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3, the schedule was anchored 10 minutes ago, no reboot was ever recorded, and the verdict `inbound_broken` reaches `WATCHDOG_FAILURE_THRESHOLD` (default 5)
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3, the schedule was anchored 10 minutes ago, no reboot was ever recorded, and the verdict `inbound_broken` reaches `WATCHDOG_FAILURES_BEFORE_REBOOT` (default 5)
 - **THEN** the cooldown does not apply and the restart is sent
 
 #### Scenario: Schedule due
