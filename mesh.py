@@ -408,7 +408,8 @@ class MeshMonitor:
 
         previous_uptime = state.mesh_router_uptime
         state.mesh_router_uptime = uptime or 0
-        if uptime is not None and previous_uptime and uptime + 60 < previous_uptime:
+        restarted = uptime is not None and previous_uptime and uptime + 60 < previous_uptime
+        if restarted:
             booted = datetime.fromtimestamp(now - uptime).astimezone()
             message = f"Router restarted at {booted:%Y-%m-%d %H:%M} (up {uptime // 60} min)."
             LOG.info("mesh: %s", message)
@@ -416,18 +417,26 @@ class MeshMonitor:
                 notifier.notice(cfg, state, state_path, "router_rebooted", message, scope="mesh")
 
         # Satellites take a few minutes to rejoin after the router boots. Do not
-        # count that as a fault, or every manual reboot would page.
+        # count that as a fault, or every manual reboot would page. Counts that
+        # have not alerted are reset on a boot, so a satellite still rejoining
+        # when the grace ends gets the full MESH_OFFLINE_CHECKS. A satellite that
+        # already alerted keeps its count and stays reported, so its open
+        # incident is not declared recovered while it is still offline.
+        limit = cfg.mesh_offline_checks
         in_boot_grace = uptime is not None and uptime < cfg.mesh_boot_grace
         counts = state.mesh_offline_counts
+        if in_boot_grace or restarted:
+            for mac in [mac for mac, count in counts.items() if count < limit]:
+                del counts[mac]
         problems = []
         for node in nodes:
             if node.primary or node.online:
                 counts.pop(node.mac, None)
                 continue
-            if in_boot_grace:
+            if in_boot_grace and counts.get(node.mac, 0) < limit:
                 continue
             counts[node.mac] = counts.get(node.mac, 0) + 1
-            if counts[node.mac] >= cfg.mesh_offline_checks:
+            if counts[node.mac] >= limit:
                 problems.append((
                     f"node_offline:{node.mac}",
                     f"Router needs a reboot: satellite {node.alias} ({node.mac}) has been "

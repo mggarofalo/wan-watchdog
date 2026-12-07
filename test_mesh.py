@@ -221,6 +221,62 @@ class MeshMonitorTests(unittest.TestCase):
         self.assertEqual(self.state.notification_outbox[0]["id"].split("-")[0], "notice")
         self.assertFalse(self.state.mesh_incident)
 
+    def test_counts_reset_through_boot_grace(self):
+        self.cfg.mesh_offline_checks = 5
+        uptime = 86400
+        self.status(True, False, uptime=uptime)
+        for _ in range(4):
+            uptime += 60
+            self.status(True, False, uptime=uptime)
+            self.tick()
+        self.assertEqual(self.state.mesh_offline_counts, {"M1": 4})
+        uptime = 120
+        while uptime < self.cfg.mesh_boot_grace:
+            self.status(True, False, uptime=uptime)
+            self.tick()
+            uptime += 60
+        self.assertEqual(self.state.mesh_offline_counts, {})
+        for check in range(1, 5):
+            self.status(True, False, uptime=uptime)
+            self.tick()
+            uptime += 60
+            self.assertEqual(self.state.mesh_offline_counts, {"M1": check})
+        self.assertEqual(self.events(), ["router_rebooted"])
+        self.status(True, False, uptime=uptime)
+        self.tick()
+        self.assertEqual(self.events(), ["router_rebooted", "node_offline:M1"])
+
+    def test_restart_first_seen_after_grace_resets_counts(self):
+        self.cfg.mesh_offline_checks = 5
+        for _ in range(4):
+            self.status(True, False, uptime=86400)
+            self.tick()
+        self.status(True, False, uptime=900)
+        self.tick()
+        self.assertEqual(self.state.mesh_offline_counts, {"M1": 1})
+        self.assertEqual(self.events(), ["router_rebooted"])
+
+    def test_alerted_satellite_is_not_recovered_by_a_reboot(self):
+        for _ in range(3):
+            self.status(True, False, uptime=86400)
+            self.tick()
+        self.assertEqual(self.events(), ["node_offline:M1"])
+        for uptime in (120, 180, 240, 300, 900, 960, 1020):
+            self.status(True, False, uptime=uptime)
+            self.tick()
+            self.assertIn("node_offline:M1", self.state.mesh_incident["events"])
+        self.assertNotIn("recovered", self.events())
+
+    def test_alerted_satellite_restart_first_seen_after_grace(self):
+        self.cfg.mesh_offline_checks = 5
+        for _ in range(5):
+            self.status(True, False, uptime=86400)
+            self.tick()
+        for _ in range(4):
+            self.status(True, False, uptime=900)
+            self.tick()
+        self.assertNotIn("recovered", self.events())
+
     def test_syslog_beacon_loop_alerts(self):
         self.status(True, True, True)
         for i in range(25):
