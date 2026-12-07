@@ -57,7 +57,9 @@ after the router boots (10 minutes by default), an offline satellite does not
 count, because satellites take a few minutes to rejoin. A manual reboot
 therefore does not page you. Offline counts start again from zero after a router
 boot, so a satellite still rejoining when the grace ends gets the full
-`MESH_OFFLINE_CHECKS` checks before it alerts.
+`MESH_OFFLINE_CHECKS` checks before it alerts. A satellite that had already
+alerted stays reported through the grace, so its incident is not closed as
+recovered while it is still offline.
 
 ## Set up
 
