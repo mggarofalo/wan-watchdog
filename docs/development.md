@@ -56,9 +56,10 @@ Registry: `ghcr.io/mggarofalo/wan-watchdog`; platforms: `linux/amd64`, `linux/ar
 | `sha-<commit>` | Published build traceability |
 
 PR builds do not publish. Manual workflow dispatch publishes its branch/SHA/version
-tags but does not promote `latest` or `stable`. Shared publication jobs are serialized;
-`latest` represents the last successful `main` build to publish. GitHub can coalesce
-pending jobs during bursts of pushes.
+tags but does not promote `latest` or `stable`. Publication jobs are serialized:
+pushes to `main` in one queue, everything else in another, so a branch or tag build
+never displaces a waiting `main` build. `latest` represents the last successful `main`
+build to publish. GitHub can coalesce pending `main` jobs during bursts of merges.
 
 ## Cut a release
 

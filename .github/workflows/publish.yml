@@ -37,8 +37,12 @@ jobs:
   build:
     name: build and push
     needs: test
+    # Only main pushes move latest, so they get their own group: in the shared
+    # group a later branch or tag build could replace a pending main build and
+    # leave latest on the previous commit. A newer main push still replaces an
+    # older pending one, which is what latest should follow.
     concurrency:
-      group: image-publish-${{ github.event_name == 'pull_request' && github.ref || 'shared' }}
+      group: image-publish-${{ github.event_name == 'pull_request' && github.ref || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'main' || 'shared' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:

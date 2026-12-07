@@ -55,11 +55,15 @@ Builds pushed to `ghcr.io/mggarofalo/wan-watchdog` SHALL get `sha-<short commit>
 - **THEN** the image is tagged `main`, `sha-<commit>` and `latest`, and `stable` is not moved
 
 ### Requirement: Publishing is serialised
-Publishing builds SHALL share one concurrency group and SHALL NOT cancel one another, so `latest` reflects the last successful push build.
+Pushes to `main` SHALL publish in their own concurrency group, and every other publishing build SHALL share a second group. A running publish job SHALL NOT be cancelled. Only a newer push to `main` SHALL replace a pending `main` publish, so `latest` reflects the last successful `main` push build.
 
 #### Scenario: Two pushes close together
 - **WHEN** two branches are pushed seconds apart
 - **THEN** their publish jobs run one after the other
+
+#### Scenario: Branch push while a main build waits
+- **WHEN** a `main` publish is pending behind a running branch build and another branch or a version tag is pushed
+- **THEN** the pending `main` publish still runs and moves `latest`
 
 ### Requirement: Published image smoke test
 After pushing, CI SHALL run the `sha-<commit>` image with `--once` and no configuration, and fail unless the output contains `WATCHDOG_EXTERNAL_URL is required`.

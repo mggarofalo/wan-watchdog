@@ -9,7 +9,9 @@ The publish workflow runs on pushes to every branch and moves the `latest` image
 - The decision moves from a workflow expression into `.github/image_tags.py` (which already decides `stable`), so it is covered by the offline tests.
 - `docs/development.md` ("Image tags") and `docs/operations.md` describe the new policy.
 
-Out of scope: `stable`, version and `sha-` tags, which branches build at all, and the publish concurrency group.
+- Pushes to `main` publish in their own concurrency group, so a later branch or tag build cannot replace a pending `main` build and leave `latest` stale.
+
+Out of scope: `stable`, version and `sha-` tags, and which branches build at all.
 
 Can this make the watchdog request a gateway reboot where it does not today? No; only CI tagging changes.
 
@@ -25,7 +27,7 @@ None.
 
 ### Modified Capabilities
 
-- `image-release`: "Registry tag policy" moves `latest` only on pushes to `main`.
+- `image-release`: "Registry tag policy" moves `latest` only on pushes to `main`; "Publishing is serialised" gives `main` pushes their own group.
 
 ## Impact
 
