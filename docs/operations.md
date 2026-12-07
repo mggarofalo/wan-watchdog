@@ -90,6 +90,13 @@ at most one recorded restart per six hours. A restart request is followed by a
 seven-minute grace period before normal monitoring resumes. The grace period
 is a wait, not a positive confirmation of reboot or recovery.
 
+The gateway drops the connection as it goes down. If it hangs up, truncates
+its answer or stops answering after the restart request was sent, the
+watchdog logs `gateway dropped the connection after the restart request was
+sent` and records the restart as sent, so the grace period and cooldown still
+apply. A connection that fails before the request is sent is a failed restart
+and is not recorded.
+
 Probes are sequential and the interval is a wait after the cycle. For example,
 45 seconds of failed checks plus a 60-second interval gives roughly 105 seconds
 between log batches. A log such as `6/5` means the failure count has exceeded
