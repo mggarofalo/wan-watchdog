@@ -1,4 +1,4 @@
-"""Validate release tags and decide whether a release promotes the stable image."""
+"""Validate release tags and decide which builds move the latest and stable tags."""
 
 import os
 import re
@@ -8,6 +8,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import health
+
+
+def moves_latest(event: str, ref: str) -> bool:
+    """Only a push to main moves latest; branches, tags and dispatch never do."""
+    return event == "push" and ref == "refs/heads/main"
 
 
 def promotes_stable(ref: str, version: str) -> bool:
@@ -26,4 +31,5 @@ def promotes_stable(ref: str, version: str) -> bool:
 
 
 if __name__ == "__main__":
+    print(f"latest={str(moves_latest(os.environ.get('GITHUB_EVENT_NAME', ''), os.environ.get('GITHUB_REF', ''))).lower()}")
     print(f"stable={str(promotes_stable(os.environ.get('GITHUB_REF', ''), health.VERSION)).lower()}")

@@ -77,7 +77,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
             type=sha,format=short
-            type=raw,value=latest,enable=${{ github.event_name == 'push' }}
+            type=raw,value=latest,enable=${{ steps.release.outputs.latest == 'true' }}
             type=raw,value=stable,enable=${{ github.event_name == 'push' && steps.release.outputs.stable == 'true' }}
 
       - name: Build and push
