@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import http.cookiejar
 import re
 import sys
@@ -57,6 +58,11 @@ LOGIN_MARKER = "Access Code Required"
 
 class GatewayError(RuntimeError):
     """Raised when the gateway refuses a request or answers unexpectedly."""
+
+
+class GatewayConnectionLost(GatewayError):
+    """The connection failed after the request was sent: the gateway hung up,
+    reset it, sent a truncated answer or did not answer in time."""
 
 
 # --------------------------------------------------------------------------
@@ -182,6 +188,10 @@ class Gateway:
             raise GatewayError(f"{path} -> HTTP {exc.code}") from exc
         except urllib.error.URLError as exc:
             raise GatewayError(f"{path} -> unreachable: {exc.reason}") from exc
+        except (http.client.HTTPException, OSError) as exc:
+            # urllib wraps errors raised while sending in URLError (above) but
+            # lets errors raised while reading the response through raw.
+            raise GatewayConnectionLost(f"{path} -> connection lost: {exc!r}") from exc
 
     # -- unauthenticated reads --------------------------------------------
 
@@ -297,24 +307,31 @@ class Gateway:
 
     # -- actions -----------------------------------------------------------
 
-    def reboot(self) -> None:
+    def reboot(self) -> GatewayConnectionLost | None:
         """Trigger a gateway restart via the Restart Device page.
 
         The restart form is replayed rather than reconstructed, so a firmware
         update that renames its fields will not silently break this.
+
+        Returns None when the gateway answered the restart post. Returns the
+        error, instead of raising it, when the connection was lost after the
+        post was sent: the gateway hangs up as it goes down, so the restart was
+        most likely issued and must be recorded as sent.
         """
         self.login()
         html = self._request(PAGE_RESTART)
         if LOGIN_MARKER in html:
             raise GatewayError("session expired before restart could be sent")
         action, fields = parse_form(html)
-        self._request(
-            action or PAGE_RESTART,
-            data=fields,
-            referer=urllib.parse.urljoin(self.base, PAGE_RESTART),
-        )
-        # The gateway drops the connection as it goes down; reaching this point
-        # without an exception means the request was accepted.
+        try:
+            self._request(
+                action or PAGE_RESTART,
+                data=fields,
+                referer=urllib.parse.urljoin(self.base, PAGE_RESTART),
+            )
+        except GatewayConnectionLost as exc:
+            return exc
+        return None
 
 
 # --------------------------------------------------------------------------
@@ -371,8 +388,12 @@ def main(argv: list[str] | None = None) -> int:
                 if confirm.strip().lower() not in ("y", "yes"):
                     print("aborted")
                     return 1
-            gw.reboot()
-            print("restart command accepted — gateway is going down")
+            lost = gw.reboot()
+            if lost is None:
+                print("restart command accepted — gateway is going down")
+            else:
+                print(f"restart sent; the gateway dropped the connection ({lost}) "
+                      "— it is probably going down")
             return 0
     except GatewayError as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -525,13 +525,17 @@ def reboot_gateway(cfg: Config, state: State, reason: str, state_path: Path) -> 
                    f"Requesting a gateway reboot: {reason}. Recovery is not yet verified.")
     notifier.flush(cfg, state, state_path)
     try:
-        Gateway(cfg.gateway_host, cfg.access_code, cfg.probe_timeout).reboot()
+        lost = Gateway(cfg.gateway_host, cfg.access_code, cfg.probe_timeout).reboot()
     except GatewayError as exc:
         LOG.error("gateway restart FAILED: %s", exc)
         notifier.queue(cfg, state, state_path, "reboot_failed",
                        "Gateway restart request failed. Inspect local logs for the gateway error.")
         notifier.flush(cfg, state, state_path)
         return False
+
+    if lost is not None:
+        LOG.warning("gateway dropped the connection after the restart request was sent "
+                    "(%s); treating the restart as sent", lost)
 
     state.last_reboot_ts = now
     state.reboot_count += 1
