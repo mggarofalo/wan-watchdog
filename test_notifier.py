@@ -183,6 +183,17 @@ class ReleasePolicyTests(unittest.TestCase):
         for tag in ["v1.1", "v01.1.0", "v1.2.0", "v1.1.0-01"]:
             with self.assertRaises(ValueError):
                 module.promotes_stable(f"refs/tags/{tag}", "1.1.0")
+        for event, ref, latest in [
+            ("push", "refs/heads/main", True),
+            ("push", "refs/heads/fix/some-branch", False),
+            ("push", "refs/heads/mainline", False),
+            ("push", "refs/tags/v1.1.0", False),
+            ("push", "refs/tags/v1.2.0-rc.0", False),
+            ("pull_request", "refs/pull/6/merge", False),
+            ("workflow_dispatch", "refs/heads/main", False),
+        ]:
+            with self.subTest(event=event, ref=ref):
+                self.assertEqual(module.moves_latest(event, ref), latest)
 
 
 if __name__ == "__main__":

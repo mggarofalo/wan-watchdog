@@ -51,14 +51,15 @@ Registry: `ghcr.io/mggarofalo/wan-watchdog`; platforms: `linux/amd64`, `linux/ar
 | `X.Y.Z` | Matching final `vX.Y.Z` Git release tag |
 | `X.Y`, `X` | Final releases in the minor/major line; major-zero alias is omitted |
 | `X.Y.Z-name` | Matching prerelease tag; no minor/major alias promotion |
-| `latest` | Every successful branch or version-tag push, including development/prereleases |
+| `latest` | Every successful push to `main`; branch pushes, version tags and prereleases leave it unchanged |
 | `stable` | Final `vX.Y.0` releases only; patches/prereleases leave it unchanged |
 | `sha-<commit>` | Published build traceability |
 
 PR builds do not publish. Manual workflow dispatch publishes its branch/SHA/version
-tags but does not promote `latest` or `stable`. Shared publication jobs are serialized;
-`latest` represents the last successful push build to publish. GitHub can coalesce
-pending jobs during bursts of pushes.
+tags but does not promote `latest` or `stable`. Publication jobs are serialized:
+pushes to `main` in one queue, everything else in another, so a branch or tag build
+never displaces a waiting `main` build. `latest` represents the last successful `main`
+build to publish. GitHub can coalesce pending `main` jobs during bursts of merges.
 
 ## Cut a release
 

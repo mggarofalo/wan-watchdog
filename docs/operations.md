@@ -37,7 +37,8 @@ docker compose logs --tail=30 wan-watchdog
 ```
 
 Use a full version such as `:1.1.0` or a digest to pin an exact release. `latest`
-also includes successful development-branch builds. `stable` changes only on
+follows `main`, so it can include merged changes that are not yet released.
+Development-branch builds never move it. `stable` changes only on
 final major/minor releases; a patch release does not move it. See
 [release policy](development.md#image-tags).
 
