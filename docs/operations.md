@@ -105,7 +105,8 @@ the action threshold; it is not a sixth reboot attempt that succeeded.
 
 Scheduled reboots share the fault-recovery cooldown. A scheduled reboot can
 therefore take a healthy network down and block another attempt until the
-cooldown expires. Leave the timer off by default. Do not delete state to bypass
+cooldown expires. Enabling the schedule only starts its clock; until the
+first scheduled reboot is actually sent, it does not block fault-driven recovery. Leave the timer off by default. Do not delete state to bypass
 the cooldown: that also loses notification continuity and reboot history.
 
 For missing cloud invocations or external alerts, use the
