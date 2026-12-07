@@ -218,7 +218,7 @@ def load_config(require_code: bool = True) -> Config:
     if cfg.mesh_syslog_port and cfg.mesh_syslog_pattern:
         try:
             re.compile(cfg.mesh_syslog_pattern)
-        except re.error as exc:
+        except (re.error, OverflowError) as exc:  # huge repeat counts overflow
             raise SystemExit(
                 f"MESH_SYSLOG_PATTERN is not a valid regular expression: {exc}") from None
     if not cfg.external_url:

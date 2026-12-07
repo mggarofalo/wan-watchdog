@@ -192,6 +192,13 @@ class SyslogPatternConfigTests(unittest.TestCase):
             "MESH_SYSLOG_PATTERN is not a valid regular expression: "), caught.exception.code)
         self.assertIsNone(caught.exception.__cause__)
 
+    def test_overflowing_pattern_stops_start_up_with_one_line(self):
+        env = dict(self.ENV, MESH_SYSLOG_PORT="5514", MESH_SYSLOG_PATTERN="a{4294967296}")
+        with patch.dict("os.environ", env, clear=True):
+            with self.assertRaises(SystemExit) as caught:
+                watchdog.load_config()
+        self.assertIn("MESH_SYSLOG_PATTERN is not a valid regular expression", str(caught.exception.code))
+
     def test_pattern_ignored_without_syslog_capture(self):
         with patch.dict("os.environ", dict(self.ENV, MESH_SYSLOG_PORT="0"), clear=True):
             self.assertEqual(watchdog.load_config().mesh_syslog_pattern, "Beacon(")
