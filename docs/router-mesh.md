@@ -108,7 +108,7 @@ Files older than `MESH_LOG_RETENTION_DAYS` are deleted.
 | `MESH_OFFLINE_CHECKS` | `5` | Consecutive failing mesh checks before a satellite or API alert |
 | `MESH_BOOT_GRACE` | `600` | Seconds after a router boot during which offline satellites are ignored |
 | `MESH_SYSLOG_PORT` | `0` (template: `5514`) | UDP port to receive syslog on inside the container. `0` turns it off |
-| `MESH_SYSLOG_PATTERN` | beacon-failure regex | Python regex for log lines that count toward the alert. Empty turns pattern alerts off |
+| `MESH_SYSLOG_PATTERN` | beacon-failure regex | Python regex for log lines that count toward the alert. Empty turns pattern alerts off. With `MESH_SYSLOG_PORT` set, an invalid regex stops start-up with a one-line error |
 | `MESH_SYSLOG_THRESHOLD` | `20` | Matches within 5 minutes that trigger `syslog_pattern` |
 | `MESH_SYSLOG_ALLOWED_SOURCES` | Unset (any sender) | Comma-separated sender addresses to accept, e.g. `192.168.1.1`. Docker can rewrite the sender address, so check the second column of the log files before you set this. The first message from any other sender is logged, then ignored |
 | `MESH_LOG_DIR` | `/data/router-logs` | Where daily log files go |

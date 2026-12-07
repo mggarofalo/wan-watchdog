@@ -164,9 +164,37 @@ class NotifierTests(unittest.TestCase):
         gateway.assert_not_called()
         self.opener.open.assert_not_called()
 
+    def test_dry_run_still_flushes_earlier_notices(self):
+        self.cfg.dry_run = True
+        notifier.queue(self.cfg, self.state, self.path, "diagnosis:proxy_down", "earlier notice")
+        self.opener.open.assert_not_called()
+        with patch.object(watchdog, "Gateway") as gateway:
+            self.assertFalse(watchdog.reboot_gateway(self.cfg, self.state, "test", self.path))
+        gateway.assert_not_called()
+        self.assertEqual(self.opener.open.call_count, 1)
+        self.assertIn("earlier notice", self.opener.open.call_args.args[0].data.decode())
+        self.assertEqual(self.state.notification_outbox, [])
+
     def test_redirects_are_not_followed(self):
         handler = notifier._NoRedirect()
         self.assertIsNone(handler.redirect_request(None, None, 302, "redirect", {}, "https://other.test"))
+
+
+class SyslogPatternConfigTests(unittest.TestCase):
+    ENV = {"WATCHDOG_EXTERNAL_URL": "https://health.example.test/healthz",
+           "BGW_ACCESS_CODE": "x", "MESH_SYSLOG_PATTERN": "Beacon("}
+
+    def test_invalid_pattern_stops_start_up_with_one_line(self):
+        with patch.dict("os.environ", dict(self.ENV, MESH_SYSLOG_PORT="5514"), clear=True):
+            with self.assertRaises(SystemExit) as caught:
+                watchdog.load_config()
+        self.assertTrue(str(caught.exception.code).startswith(
+            "MESH_SYSLOG_PATTERN is not a valid regular expression: "), caught.exception.code)
+        self.assertIsNone(caught.exception.__cause__)
+
+    def test_pattern_ignored_without_syslog_capture(self):
+        with patch.dict("os.environ", dict(self.ENV, MESH_SYSLOG_PORT="0"), clear=True):
+            self.assertEqual(watchdog.load_config().mesh_syslog_pattern, "Beacon(")
 
 
 class ReleasePolicyTests(unittest.TestCase):
