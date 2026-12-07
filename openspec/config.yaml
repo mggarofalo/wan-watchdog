@@ -1,0 +1,42 @@
+schema: spec-driven
+
+context: |
+  wan-watchdog is a single-owner home tool. The owner runs the released GHCR
+  image on a host behind an AT&T BGW320 gateway and an ASUS AiMesh router, and
+  deploys the Cloudflare monitor by hand from their own account. Agents have no
+  access to the gateway, the router, the Cloudflare account or the running
+  container, so behaviour against real hardware is proven by tests on the
+  captured pages in testdata/ and mocks, plus a manual check by the owner.
+
+  A wrong reboot-worthy verdict takes the whole house offline for minutes and
+  can block the next real recovery behind the reboot cooldown. Treat any change
+  that lets a new situation reach a gateway reboot as high risk.
+
+  Name each OpenSpec change `<slug>` and its branch `<type>/<slug>` so change,
+  branch and PR line up. There is no Plane project for this repository.
+
+  Build, test and commit rules are in AGENTS.md; they are binding and not
+  repeated here.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - Say whether the change can make the watchdog request a gateway reboot in a situation where it does not today.
+    - Say whether fields in the persisted state file (`/data/state.json`) or the Durable Object state change, and how state written by the previous release loads.
+    - Say whether an environment variable is added, renamed or given a new default.
+  specs:
+    - Use a flat layout, `specs/<capability>/spec.md`, named for a durable behaviour (e.g. `fault-diagnosis`), never for a layer, PR or task.
+    - Reuse the vocabulary of docs/ and the code (verdicts such as `inbound_broken`, event keys such as `node_offline:<MAC>`, the exact environment variable names) instead of coining new names.
+    - Scenarios state the exact values involved - verdict, event key, HTTP status, environment variable and default - not "a failure" or "the threshold".
+  design:
+    - Name the component that owns each new piece (local watchdog, router mesh monitor, cloud monitor, image/release tooling).
+  tasks:
+    - Put refactoring tasks (behaviour unchanged, tests still green) before tasks that change behaviour.
+    - Put tests in the same task as the behaviour they cover.
+    - Include a task to update the docs/ page or README that describes the changed behaviour or setting.
+    - When behaviour depends on the real gateway, router or Cloudflare, add a separate manual check task for the owner.
+
+operations:
+  archive:
+    guidance:
+      - Archive on the change's branch as the last commit before squash-merge, after every task is done, so code and specs land in one squash commit. Never archive in a separate PR after merge.
