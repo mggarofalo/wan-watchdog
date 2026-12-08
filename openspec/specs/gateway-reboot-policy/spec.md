@@ -102,19 +102,31 @@ After a restart request is accepted, or is sent without an answer, the watchdog 
 - **THEN** no probe or mesh check runs for the next 420 seconds unless the process is stopped
 
 #### Scenario: Gateway hangs up mid-response to the restart post
-- **WHEN** the verdict `inbound_broken` reaches `WATCHDOG_FAILURE_THRESHOLD` (default 5), the restart post is sent, and the gateway closes the connection before its response is complete
+- **WHEN** the verdict `inbound_broken` reaches `WATCHDOG_FAILURES_BEFORE_REBOOT` (default 5), the restart post is sent, and the gateway closes the connection before its response is complete
 - **THEN** the reboot is recorded (last reboot time now, reboot count +1, failure count 0), the warning `gateway dropped the connection after the restart request was sent (<error>); treating the restart as sent` is logged, the 420-second grace applies, and an attempt on the next cycle is blocked by the cooldown and queues `cooldown` instead of sending another restart
 
 ### Requirement: Scheduled reboots
-When `WATCHDOG_SCHEDULED_REBOOT_DAYS` is greater than 0, after each loop cycle the watchdog SHALL attempt a reboot with the reason `scheduled reboot every <N>d` once `N` days have passed since the last recorded reboot. If no reboot was ever recorded, it SHALL instead record the current time as the last reboot time and not reboot. Scheduled attempts SHALL follow the same cooldown, dry-run and notice rules.
+When `WATCHDOG_SCHEDULED_REBOOT_DAYS` is greater than 0, after each loop cycle the watchdog SHALL attempt a reboot with the reason `scheduled reboot every <N>d` once `N` days have passed since the later of the last recorded reboot and the schedule anchor (`schedule_anchor_ts`). With neither set, it SHALL set only the anchor, to now, and not reboot. Scheduled attempts SHALL follow the same cooldown, dry-run and notice rules.
 
 #### Scenario: First start with a schedule
-- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3 and the state has no last reboot time
-- **THEN** the last reboot time is set to now and no reboot is requested
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3 and the state has no last reboot time and no schedule anchor
+- **THEN** the schedule anchor is set to now, the last reboot time stays 0, and no reboot is requested
+
+#### Scenario: Fault right after the schedule is enabled
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3, the schedule was anchored 10 minutes ago, no reboot was ever recorded, and the verdict `inbound_broken` reaches `WATCHDOG_FAILURES_BEFORE_REBOOT` (default 5)
+- **THEN** the cooldown does not apply and the restart is sent
 
 #### Scenario: Schedule due
 - **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3 and the last recorded reboot was 3 days and 1 minute ago
 - **THEN** the watchdog attempts a reboot with reason `scheduled reboot every 3d`, even if the network is healthy
+
+#### Scenario: Schedule due from the anchor
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3, no reboot was ever recorded, and the schedule was anchored 3 days and 1 minute ago
+- **THEN** the watchdog attempts a reboot with reason `scheduled reboot every 3d`
+
+#### Scenario: Real reboot restarts the schedule
+- **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 3, the schedule was anchored 3 days and 1 minute ago, and a fault-driven reboot was recorded 1 day ago
+- **THEN** no scheduled reboot is attempted until 3 days after that fault-driven reboot
 
 #### Scenario: Schedule off
 - **WHEN** `WATCHDOG_SCHEDULED_REBOOT_DAYS` is 0

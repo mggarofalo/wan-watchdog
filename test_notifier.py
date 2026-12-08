@@ -180,6 +180,79 @@ class NotifierTests(unittest.TestCase):
         self.assertIsNone(handler.redirect_request(None, None, 302, "redirect", {}, "https://other.test"))
 
 
+class ScheduledRebootTests(unittest.TestCase):
+    DAY = 86400
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = pathlib.Path(self.directory.name) / "state.json"
+        with patch.dict("os.environ", {
+            "WATCHDOG_EXTERNAL_URL": "https://health.example.test/healthz",
+            "BGW_ACCESS_CODE": "test-code", "WATCHDOG_DRY_RUN": "false",
+            "WATCHDOG_POST_REBOOT_GRACE": "0", "WATCHDOG_SCHEDULED_REBOOT_DAYS": "3",
+        }, clear=True):
+            self.cfg = watchdog.load_config()
+        self.state = watchdog.State()
+        self.now = 10_000_000.0
+        clock = patch("time.time", side_effect=lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        gateway = patch.object(watchdog, "Gateway")
+        self.gateway = gateway.start()
+        self.gateway.return_value.reboot.return_value = None
+        self.addCleanup(gateway.stop)
+
+    def reboots_sent(self):
+        return self.gateway.return_value.reboot.call_count
+
+    def test_first_start_anchors_without_recording_a_reboot(self):
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        saved = watchdog.State.load(self.path)
+        self.assertEqual(saved.schedule_anchor_ts, self.now)
+        self.assertEqual(saved.last_reboot_ts, 0)
+        self.assertEqual(self.reboots_sent(), 0)
+
+    def test_fault_right_after_anchoring_is_not_blocked_by_cooldown(self):
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        self.now += 600
+        self.assertTrue(watchdog.reboot_gateway(self.cfg, self.state, "inbound_broken", self.path))
+        self.assertEqual(self.reboots_sent(), 1)
+
+    def test_schedule_due_from_the_anchor(self):
+        self.state.schedule_anchor_ts = self.now - 3 * self.DAY - 60
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        self.assertEqual(self.reboots_sent(), 1)
+        self.assertEqual(self.state.last_reboot_reason, "scheduled reboot every 3d")
+
+    def test_not_due_before_the_interval(self):
+        self.state.schedule_anchor_ts = self.now - 3 * self.DAY + 60
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        self.assertEqual(self.reboots_sent(), 0)
+
+    def test_real_reboot_restarts_the_schedule(self):
+        self.state.schedule_anchor_ts = self.now - 3 * self.DAY - 60
+        self.state.last_reboot_ts = self.now - self.DAY
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        self.assertEqual(self.reboots_sent(), 0)
+        self.now += 2 * self.DAY + 60
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        self.assertEqual(self.reboots_sent(), 1)
+
+    def test_state_from_an_older_release_keeps_its_schedule(self):
+        self.path.write_text(json.dumps({"last_reboot_ts": self.now - 3 * self.DAY - 60}))
+        state = watchdog.State.load(self.path)
+        self.assertEqual(state.schedule_anchor_ts, 0)
+        watchdog.maybe_scheduled_reboot(self.cfg, state, self.path)
+        self.assertEqual(self.reboots_sent(), 1)
+
+    def test_schedule_off(self):
+        self.cfg.scheduled_reboot_days = 0
+        watchdog.maybe_scheduled_reboot(self.cfg, self.state, self.path)
+        self.assertEqual(self.state.schedule_anchor_ts, 0)
+        self.assertEqual(self.reboots_sent(), 0)
+
+
 class SyslogPatternConfigTests(unittest.TestCase):
     ENV = {"WATCHDOG_EXTERNAL_URL": "https://health.example.test/healthz",
            "BGW_ACCESS_CODE": "x", "MESH_SYSLOG_PATTERN": "Beacon("}

@@ -247,6 +247,9 @@ class Probe:
 class State:
     consecutive_failures: int = 0
     last_reboot_ts: float = 0.0
+    # Start of the scheduled-reboot clock when no reboot was ever recorded.
+    # Kept apart from last_reboot_ts so it never triggers the reboot cooldown.
+    schedule_anchor_ts: float = 0.0
     reboot_count: int = 0
     last_reboot_reason: str = ""
     last_verdict: str = ""
@@ -643,12 +646,13 @@ def maybe_scheduled_reboot(cfg: Config, state: State, state_path: Path) -> None:
     if not cfg.scheduled_reboot_days:
         return
     interval = cfg.scheduled_reboot_days * 86400
-    if not state.last_reboot_ts:
+    since = max(state.last_reboot_ts, state.schedule_anchor_ts)
+    if not since:
         # First run: anchor the schedule rather than rebooting immediately.
-        state.last_reboot_ts = time.time()
+        state.schedule_anchor_ts = time.time()
         state.save(state_path)
         return
-    if (time.time() - state.last_reboot_ts) < interval:
+    if (time.time() - since) < interval:
         return
     if reboot_gateway(cfg, state,
                       f"scheduled reboot every {cfg.scheduled_reboot_days}d", state_path):
