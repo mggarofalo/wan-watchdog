@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM python:3.12-alpine
+FROM python:3.15-alpine
 
 # tzdata so TZ in the compose file actually affects log timestamps; without it
 # every log line would read UTC regardless of what TZ is set to.
